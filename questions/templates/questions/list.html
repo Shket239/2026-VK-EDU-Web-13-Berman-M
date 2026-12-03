@@ -11,7 +11,7 @@
   {% for question in page_obj %}
     {% include "questions/includes/question_card.html" %}
   {% empty %}
-    <p class="alert alert-info">По этому тегу пока нет вопросов.</p>
+    <p class="alert alert-info">Пока нет ни одного вопроса.</p>
   {% endfor %}
 </div>
 {% include "core/includes/pagination.html" with label="Страницы вопросов" %}

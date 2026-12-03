@@ -1,13 +1,13 @@
-from questions.data import USERS
+from core.models import Profile
+from django.db.models import Count
 
-POPULAR_TAGS = [
-    ("python", "t-big t-dark"), ("MySQL", "t-mid t-red"),
-    ("perl", "t-small t-blue"), ("django", "t-big t-green"),
-    ("TechnoPark", "t-mid t-dark"), ("Firefox", "t-small t-orange"),
-    ("css", "t-mid t-purple"), ("VK", "t-small t-dark"),
-    ("bootstrap", "t-mid t-blue"), ("nginx", "t-small t-red"),
-]
+from questions.models import Tag
 
 
 def sidebar(request):
-    return {"popular_tags": POPULAR_TAGS, "best_members": USERS[1:], "demo_user": USERS[0]}
+    return {
+        "popular_tags": Tag.objects.popular(),
+        "best_members": Profile.objects.select_related("user").annotate(
+            activity=Count("user__questions")
+        ).filter(activity__gt=0).order_by("-activity", "pk")[:5],
+    }

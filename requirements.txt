@@ -1,1 +1,6 @@
 Django==5.2.19
+django-debug-toolbar>=6,<7
+Faker>=40,<41
+Pillow>=12,<13
+psycopg[binary]>=3.3,<4
+python-dotenv>=1,<2
