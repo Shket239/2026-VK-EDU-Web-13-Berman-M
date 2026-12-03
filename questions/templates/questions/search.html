@@ -1,0 +1,4 @@
+{% extends "questions/list.html" %}
+{% block list_title %}Поиск{% endblock %}
+{% block heading %}Поиск{% if query %} по запросу «{{ query }}»{% endif %}{% endblock %}
+{% block empty %}Совпадений нет.{% endblock %}

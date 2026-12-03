@@ -1,3 +1,16 @@
+x-django: &django
+  build: .
+  env_file: .env.docker
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    REDIS_HOST: redis
+    EMAIL_HOST: maildev
+    EMAIL_PORT: "1025"
+    CENTRIFUGO_API_URL: http://centrifugo:8000/api
+  volumes:
+    - .:/app
+
 services:
   db:
     image: postgres:17
@@ -9,24 +22,64 @@ services:
       retries: 20
     volumes:
       - postgres:/var/lib/postgresql/data
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis:/data
   web:
-    build: .
-    env_file: .env.docker
-    environment:
-      POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
+    <<: *django
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     command: sh -c "python manage.py migrate && python manage.py collectstatic --noinput && python manage.py runserver 0.0.0.0:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
     volumes:
       - .:/app
       - media:/app/media
       - static:/app/static
+  worker:
+    <<: *django
+    command: celery -A application worker --loglevel=info
+    depends_on:
+      web:
+        condition: service_healthy
+      centrifugo:
+        condition: service_started
+      maildev:
+        condition: service_started
+  beat:
+    <<: *django
+    command: celery -A application beat --loglevel=info
+    depends_on:
+      web:
+        condition: service_healthy
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    env_file: .env.docker
+    command: centrifugo -c /centrifugo/config.json
+    volumes:
+      - ./centrifugo.json:/centrifugo/config.json:ro
+  maildev:
+    image: maildev/maildev:2.2.1
+    ports:
+      - "127.0.0.1:1080:1080"
   nginx:
     image: nginx:alpine
     depends_on:
       - web
+      - centrifugo
     ports:
       - "8000:80"
     volumes:
@@ -38,3 +91,4 @@ volumes:
   postgres:
   media:
   static:
+  redis:

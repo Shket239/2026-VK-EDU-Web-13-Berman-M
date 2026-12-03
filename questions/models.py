@@ -1,14 +1,23 @@
+from dateutil.relativedelta import relativedelta
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchQuery, SearchRank
 from django.core.validators import MaxLengthValidator
 from django.db import models, transaction
 from django.db.models import Count, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.urls import reverse
+from django.utils import timezone
+
+from .search import question_search_vector
 
 
 class TagManager(models.Manager):
     def popular(self):
-        return self.annotate(usage=Count("questions")).filter(usage__gt=0).order_by("-usage", "name")[:10]
+        cutoff = timezone.now() - relativedelta(months=3)
+        return self.annotate(
+            usage=Count("questions", filter=models.Q(questions__created_at__gte=cutoff)),
+        ).filter(usage__gt=0).order_by("-usage", "name")[:10]
 
 
 class Tag(models.Model):
@@ -48,6 +57,13 @@ class QuestionQuerySet(RatedQuerySet):
             answer_count=Coalesce(Subquery(counts), Value(0)),
         )
 
+    def search(self, text):
+        query = SearchQuery(text, config="russian")
+        vector = question_search_vector()
+        return self.alias(document=vector).filter(document=query).order_by(
+            SearchRank(vector, query).desc(), "-pk",
+        )
+
     def newest(self):
         return self.order_by("-created_at", "-pk")
 
@@ -70,13 +86,20 @@ class Question(models.Model):
     class Meta:
         verbose_name = "вопрос"
         verbose_name_plural = "вопросы"
-        indexes = [models.Index(fields=["-created_at", "-id"])]
+        indexes = [
+            models.Index(fields=["-created_at", "-id"]),
+            GinIndex(question_search_vector(), name="question_search_gin"),
+        ]
 
     def __str__(self):
         return self.title
 
     def get_absolute_url(self):
         return reverse("questions:question", args=[self.pk])
+
+    @staticmethod
+    def answer_channel(question_id):
+        return f"answers:{question_id}"
 
     @transaction.atomic
     def mark_answer(self, answer, correct):
@@ -93,10 +116,10 @@ class Question(models.Model):
 
 class AnswerQuerySet(RatedQuerySet):
     def for_question(self, question, user):
-        return self.with_author_and_vote(user).filter(question=question).order_by("pk")
+        return self.with_author_and_vote(user).filter(question=question).order_by("-pk")
 
     def position(self, answer):
-        return self.filter(question=answer.question, pk__lte=answer.pk).count()
+        return self.filter(question=answer.question, pk__gte=answer.pk).count()
 
 
 class Answer(models.Model):

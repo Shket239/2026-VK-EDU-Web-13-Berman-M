@@ -1,0 +1,11 @@
+<div id="answer-list">
+  <section id="answers" class="mb-4">
+    <h2 class="h4 mb-3">Ответы ({{ page_obj.paginator.count }})</h2>
+    <div class="d-flex flex-column gap-3">
+      {% for answer in page_obj %}
+        {% include "questions/includes/answer_card.html" %}
+      {% empty %}<p>Ответов пока нет.</p>{% endfor %}
+    </div>
+  </section>
+  {% include "core/includes/pagination.html" with label="Страницы ответов" anchor="#answers" %}
+</div>

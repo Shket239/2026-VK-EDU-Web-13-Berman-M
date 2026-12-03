@@ -1,7 +1,24 @@
+import logging
+
 from django import forms
 from django.db import transaction
+from kombu.exceptions import OperationalError
 
 from .models import Answer, Question, Tag
+from .tasks import notify_question_author, publish_answer
+
+logger = logging.getLogger(__name__)
+
+
+def queue_answer_notifications(question_id, answer_id):
+    for task, args in (
+        (publish_answer, (question_id, answer_id)),
+        (notify_question_author, (answer_id,)),
+    ):
+        try:
+            task.delay(*args)
+        except OperationalError:
+            logger.exception("Could not enqueue %s for answer %s", task.name, answer_id)
 
 
 class QuestionForm(forms.ModelForm):
@@ -36,6 +53,14 @@ class AnswerForm(forms.ModelForm):
         fields = ("text",)
         labels = {"text": "Ваш ответ"}
         widgets = {"text": forms.Textarea(attrs={"rows": 5, "maxlength": 5000})}
+
+
+    @transaction.atomic
+    def save(self, commit=True):
+        answer = super().save(commit=commit)
+        if commit:
+            transaction.on_commit(lambda: queue_answer_notifications(answer.question_id, answer.pk))
+        return answer
 
 
 class VoteForm(forms.Form):

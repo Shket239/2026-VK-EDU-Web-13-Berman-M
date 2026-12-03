@@ -1,16 +1,19 @@
+from datetime import timedelta
+
+import jwt
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from core.pagination import paginate
 from core.views import handle_form
 from .forms import AnswerForm, CorrectAnswerForm, QuestionForm, VoteForm
 from .models import Answer, AnswerLike, Question, QuestionLike, Tag
-
-ANSWERS_PER_PAGE = 30
-
 
 def question_list(request, template, queryset, **context):
     cards = queryset.cards(request.user)
@@ -41,10 +44,55 @@ def question(request, question_id):
     answers = Answer.objects.for_question(question, request.user)
     return handle_form(
         request, "questions/question.html", AnswerForm,
-        lambda answer: redirect(answer.page_url(ANSWERS_PER_PAGE)),
+        lambda answer: redirect(answer.page_url(settings.ANSWERS_PER_PAGE)),
         form_options={"instance": Answer(question=question, author_id=request.user.pk)},
-        question=question, page_obj=paginate(answers, request, ANSWERS_PER_PAGE),
+        question=question, page_obj=paginate(answers, request, settings.ANSWERS_PER_PAGE),
+        answers_channel=Question.answer_channel(question.pk),
+        websocket=settings.CENTRIFUGO_WS_URL if settings.CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY else "",
     )
+
+
+@require_GET
+@never_cache
+def connection_token(request):
+    secret = settings.CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY
+    if not secret:
+        return JsonResponse({"error": "Обновления отключены."}, status=503)
+    user_id = str(request.user.pk) if request.user.is_authenticated else "guest"
+    token = jwt.encode({"sub": user_id, "exp": timezone.now() + timedelta(minutes=15)},
+                       secret, algorithm="HS256")
+    return JsonResponse({"token": token})
+
+
+@require_GET
+@never_cache
+def answer_list(request, question_id):
+    question = get_object_or_404(Question, pk=question_id)
+    answers = Answer.objects.for_question(question, request.user)
+    return render(request, "questions/includes/answer_list.html", {
+        "question": question, "page_obj": paginate(answers, request, settings.ANSWERS_PER_PAGE),
+        "pagination_path": question.get_absolute_url(),
+    })
+
+
+def search_input(request):
+    return request.GET.get("q", "").strip()[:150]
+
+
+@require_GET
+def search(request):
+    query = search_input(request)
+    matches = Question.objects.search(query) if len(query) >= 2 else Question.objects.none()
+    return question_list(request, "questions/search.html", matches, query=query)
+
+
+@require_GET
+def suggestions(request):
+    query = search_input(request)
+    matches = Question.objects.search(query).only("title")[:8] if len(query) >= 2 else []
+    return JsonResponse({
+        "suggestions": [{"title": item.title, "url": item.get_absolute_url()} for item in matches],
+    })
 
 
 @login_required

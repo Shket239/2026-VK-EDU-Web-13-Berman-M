@@ -3,14 +3,14 @@
     <h2>Популярные теги</h2>
     <ul class="tags-cloud">
       {% for tag in popular_tags %}
-        <li><a href="{% url 'questions:tag' tag.name %}" class="t-mid t-blue">{{ tag.name }}</a></li>
+        <li><a href="{% url 'questions:tag' tag %}" class="t-mid t-blue">{{ tag }}</a></li>
       {% empty %}<li>Тегов пока нет.</li>{% endfor %}
     </ul>
   </section>
   <section class="sidebar-block">
-    <h2>Активные участники</h2>
+    <h2>Лучшие участники</h2>
     <ul class="members-list list-unstyled mb-0">
-      {% for member in best_members %}<li>{{ member.name }}</li>
+      {% for member in best_members %}<li>{{ member }}</li>
       {% empty %}<li>Участники пока не задали вопросов.</li>{% endfor %}
     </ul>
   </section>

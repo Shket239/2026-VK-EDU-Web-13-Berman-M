@@ -7,15 +7,14 @@
 {% endblock %}
 {% block content %}
 {% include "questions/includes/question_card.html" with full=True %}
-<section id="answers" class="mb-4">
-  <h2 class="h4 mb-3">Ответы ({{ page_obj.paginator.count }})</h2>
-  <div class="d-flex flex-column gap-3">
-    {% for answer in page_obj %}
-      {% include "questions/includes/answer_card.html" %}
-    {% empty %}<p>Ответов пока нет.</p>{% endfor %}
-  </div>
-</section>
-{% include "core/includes/pagination.html" with label="Страницы ответов" anchor="#answers" %}
+<div id="new-answer-notice" class="alert alert-info" role="status" hidden>
+  Появился новый ответ. <a href="{{ question.get_absolute_url }}#answers">К новым ответам</a>
+</div>
+<div data-answers-channel="{{ answers_channel }}" data-page="{{ page_obj.number }}"
+     data-websocket="{{ websocket }}" data-token-url="{% url 'questions:connection_token' %}"
+     data-answers-url="{% url 'questions:answer_list' question.pk %}">
+  {% include "questions/includes/answer_list.html" %}
+</div>
 {% if user.is_authenticated %}
 <form class="ask-form mt-3" method="post">
   {% csrf_token %}
@@ -25,4 +24,11 @@
 {% else %}
   <a href="{% url 'core:login' %}?next={{ request.get_full_path|urlencode }}">Войдите, чтобы ответить</a>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+  {% if websocket %}
+    <script src="https://unpkg.com/centrifuge@5.4.0/dist/centrifuge.js" defer></script>
+    <script src="{% static 'questions/js/live-answers.js' %}" defer></script>
+  {% endif %}
 {% endblock %}

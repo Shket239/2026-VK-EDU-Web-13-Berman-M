@@ -1,11 +1,13 @@
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Answer, AnswerLike, Question, QuestionLike, Tag
 
 
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class QuestionPagesTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -40,17 +42,18 @@ class QuestionPagesTests(TestCase):
         self.assertEqual(self.client.get("/question/999999/").status_code, 404)
 
     def test_list_queries_do_not_grow_per_question(self):
-        with self.assertNumQueries(5):
+        cache.clear()
+        with self.assertNumQueries(7):
             self.assertEqual(self.client.get("/").status_code, 200)
 
-    def test_guest_requires_login_and_new_answer_links_to_second_page(self):
+    def test_guest_requires_login_and_new_answer_links_to_first_page(self):
         url = self.question.get_absolute_url()
         self.assertRedirects(self.client.get("/ask/"), "/login/?next=/ask/")
         self.assertEqual(self.client.post(url, {"text": "Ответ"}).status_code, 302)
         self.client.force_login(self.author)
         response = self.client.post(url, {"text": "Новый ответ"})
         answer = self.question.answers.latest("pk")
-        self.assertEqual(response.url, f"{url}?page=2#answer-{answer.pk}")
+        self.assertEqual(response.url, f"{url}?page=1#answer-{answer.pk}")
         self.assertContains(self.client.get(response.url), f'id="answer-{answer.pk}"')
 
     def test_ask_validates_and_saves_tags(self):

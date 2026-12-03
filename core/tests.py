@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import SimpleTestCase, TestCase, RequestFactory
+from django.test import SimpleTestCase, TestCase, RequestFactory, override_settings
 from PIL import Image
 
 from .pagination import paginate
@@ -37,6 +37,7 @@ class PaginationTests(SimpleTestCase):
         self.assertEqual(list(page), [20, 21, 22])
 
 
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
 class AccountTests(TestCase):
     def test_signup_validation_and_profile_creation(self):
         fields = {"username": "student", "email": "student@example.test", "nick": "Студент"}
