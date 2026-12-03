@@ -4,7 +4,7 @@ from django.views.decorators.http import require_http_methods
 
 def render_form(request, template, **context):
     if request.method == "POST":
-        context["demo_notice"] = "Это макет формы: обработка и сохранение данных появятся в ДЗ4."
+        context["demo_notice"] = "Обработка формы появится в ДЗ4."
     return render(request, template, context)
 
 

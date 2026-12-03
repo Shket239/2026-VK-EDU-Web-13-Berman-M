@@ -30,3 +30,6 @@ build/
 
 # Collected static files; app static directories are source files.
 /static/
+
+.env.*
+!.env.example

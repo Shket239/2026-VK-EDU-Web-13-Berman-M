@@ -9,13 +9,13 @@
         <h1 class="question-full__title mb-3">{{ question.title }}</h1>
         <p class="question-full__text">{{ question.text }}</p>
       {% else %}
-        <h2 class="question-card__title h5"><a href="{% url 'questions:question' question.id %}" title="{{ question.title }}">{{ question.title }}</a></h2>
+        <h2 class="question-card__title h5"><a href="{{ question.get_absolute_url }}" title="{{ question.title }}">{{ question.title }}</a></h2>
         <p class="question-card__text">{{ question.text }}</p>
       {% endif %}
       <div class="question-card__footer d-flex flex-wrap align-items-center gap-3">
-        <a href="{% url 'questions:question' question.id %}#answers">ответы ({{ question.answer_count }})</a>
+        <a href="{{ question.get_absolute_url }}#answers">ответы ({{ question.answer_count }})</a>
         {% include "questions/includes/tags.html" %}
-        <span class="text-secondary ms-auto">{{ question.author.name }}</span>
+        <span class="text-secondary ms-auto">{{ question.author.profile.name|default:question.author.username }}</span>
       </div>
     </div>
   </div>
