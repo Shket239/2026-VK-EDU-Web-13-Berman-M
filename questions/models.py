@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.validators import MaxLengthValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Count, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.urls import reverse
@@ -30,15 +30,21 @@ class RatedQuerySet(models.QuerySet):
         totals = votes.order_by().values(target).annotate(total=Sum("value")).values("total")
         return self.annotate(rating=Coalesce(Subquery(totals), Value(0)))
 
-    def with_author(self):
-        return self.with_rating().select_related("author__profile")
+    def with_author_and_vote(self, user):
+        rows = self.with_rating().select_related("author__profile")
+        if user.is_authenticated:
+            votes = self.model.likes.rel.related_model.objects.filter(
+                **{self.model._meta.model_name: OuterRef("pk"), "user": user}
+            )
+            return rows.annotate(vote=Coalesce(Subquery(votes.values("value")[:1]), Value(0)))
+        return rows.annotate(vote=Value(0))
 
 
 class QuestionQuerySet(RatedQuerySet):
-    def cards(self):
+    def cards(self, user):
         answers = Answer.objects.filter(question=OuterRef("pk")).order_by()
         counts = answers.values("question").annotate(total=Count("pk")).values("total")
-        return self.with_author().prefetch_related("tags").annotate(
+        return self.with_author_and_vote(user).prefetch_related("tags").annotate(
             answer_count=Coalesce(Subquery(counts), Value(0)),
         )
 
@@ -72,10 +78,25 @@ class Question(models.Model):
     def get_absolute_url(self):
         return reverse("questions:question", args=[self.pk])
 
+    @transaction.atomic
+    def mark_answer(self, answer, correct):
+        Question.objects.select_for_update().get(pk=self.pk)
+        answers = self.answers.filter(pk=answer.pk)
+        current = answers.values_list("correct", flat=True).first()
+        if current is None or current == correct:
+            return False
+        if correct:
+            self.answers.filter(correct=True).exclude(pk=answer.pk).update(correct=False)
+        answers.update(correct=correct)
+        return True
+
 
 class AnswerQuerySet(RatedQuerySet):
-    def for_question(self, question):
-        return self.with_author().filter(question=question).order_by("pk")
+    def for_question(self, question, user):
+        return self.with_author_and_vote(user).filter(question=question).order_by("pk")
+
+    def position(self, answer):
+        return self.filter(question=answer.question, pk__lte=answer.pk).count()
 
 
 class Answer(models.Model):
@@ -98,6 +119,10 @@ class Answer(models.Model):
     def __str__(self):
         return self.text[:80]
 
+    def page_url(self, page_size):
+        page = (Answer.objects.position(self) - 1) // page_size + 1
+        return f"{self.question.get_absolute_url()}?page={page}#answer-{self.pk}"
+
 
 class Vote(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
@@ -109,6 +134,19 @@ class Vote(models.Model):
 
     def __str__(self):
         return str(self.get_value_display())
+
+    @classmethod
+    @transaction.atomic
+    def cast(cls, target, user, value):
+        target = type(target).objects.select_for_update().get(pk=target.pk)
+        key = {target._meta.model_name: target, "user": user}
+        vote = cls.objects.filter(**key).first()
+        if vote and vote.value == value:
+            return None
+        cls.objects.update_or_create(**key, defaults={"value": value})
+        return cls.objects.filter(**{target._meta.model_name: target}).aggregate(
+            rating=Sum("value", default=0),
+        )["rating"]
 
 
 class QuestionLike(Vote):

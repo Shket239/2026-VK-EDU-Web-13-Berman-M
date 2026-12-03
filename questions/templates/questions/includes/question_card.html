@@ -2,7 +2,8 @@
   <div class="card-body d-flex gap-3">
     <div class="question-card__side d-flex flex-column align-items-center gap-2">
       {% include "core/includes/avatar.html" with person=question.author size="big" %}
-      {% include "questions/includes/votes.html" with rating=question.rating %}
+      {% url 'questions:rate_question' as vote_url %}
+      {% include "questions/includes/votes.html" with item=question %}
     </div>
     <div class="question-card__body flex-grow-1">
       {% if full %}

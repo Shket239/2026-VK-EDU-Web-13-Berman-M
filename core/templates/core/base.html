@@ -34,7 +34,12 @@
           <div>
             <div class="user-block__name">{{ user.profile.name|default:user.username }}</div>
             <div class="user-block__links">
-                  <a href="{% url 'core:profile' %}">настройки</a>
+              <a href="{% url 'core:profile' %}">настройки</a>
+              <form class="d-inline" method="post" action="{% url 'core:logout' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn btn-sm btn-link p-0" type="submit">Выйти</button>
+              </form>
             </div>
           </div>
         {% endif %}
@@ -45,7 +50,7 @@
   <div class="page container">
     <div class="row g-4">
       <main class="col-lg-9">
-        {% if demo_notice %}<p class="alert alert-info">{{ demo_notice }}</p>{% endif %}
+        <p id="action-error" class="alert alert-danger" role="alert" hidden></p>
         {% block content %}{% endblock %}
       </main>
 
@@ -61,5 +66,8 @@
   </footer>
 
   <script src="{% static 'core/js/bootstrap.bundle.min.js' %}"></script>
+  {% if user.is_authenticated %}
+    <script src="{% static 'questions/js/actions.js' %}" defer></script>
+  {% endif %}
 </body>
 </html>

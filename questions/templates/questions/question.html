@@ -16,4 +16,13 @@
   </div>
 </section>
 {% include "core/includes/pagination.html" with label="Страницы ответов" anchor="#answers" %}
+{% if user.is_authenticated %}
+<form class="ask-form mt-3" method="post">
+  {% csrf_token %}
+  {% include "core/includes/fields.html" %}
+  <button type="submit" class="btn btn-success px-4">Ответить</button>
+</form>
+{% else %}
+  <a href="{% url 'core:login' %}?next={{ request.get_full_path|urlencode }}">Войдите, чтобы ответить</a>
+{% endif %}
 {% endblock %}
